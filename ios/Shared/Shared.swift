@@ -32,6 +32,11 @@ struct Readings: Codable, Equatable {
     var memoryPercent: Int?
 
     static let key = "readings"
+    /// Readings change only while the app is open on Home: past this they are shown as old, not as now.
+    static let staleAfter: TimeInterval = 15 * 60
+    func isStale(at now: Date) -> Bool { now.timeIntervalSince(at) > Readings.staleAfter }
+    static func clear() { Shared.defaults.removeObject(forKey: key) }
+
     static func load() -> Readings? {
         guard let data = Shared.defaults.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(Readings.self, from: data)

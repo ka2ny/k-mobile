@@ -52,6 +52,9 @@ struct WebShell: UIViewRepresentable {
     final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         let model: AppModel
         weak var web: WKWebView?
+        /// When the widgets last read the readings: they are reloaded on a change, and at least this often while
+        /// Home sends readings, so their "how long ago" follows the newest reading.
+        private var widgetsRead = Date.distantPast
         init(model: AppModel) { self.model = model }
 
         /// What the page sees: the app's features, so switch.js shows Set up a k-chain and the like only here.
@@ -91,10 +94,12 @@ struct WebShell: UIViewRepresentable {
             }
             r.storageFree = b["storageFree"] as? Double
             r.memoryPercent = b["memory"] as? Int
-            if r != Readings.load().map({ var o = $0; o.at = r.at; return o }) {
-                r.save()
+            let changed = r != Readings.load().map({ var o = $0; o.at = r.at; return o })
+            r.save()
+            if changed || r.at.timeIntervalSince(widgetsRead) > 5 * 60 {
+                widgetsRead = r.at
                 WidgetCenter.shared.reloadAllTimelines()
-            } else { r.save() }
+            }
         }
 
         // the computer's pages stay here; anything else opens in Safari

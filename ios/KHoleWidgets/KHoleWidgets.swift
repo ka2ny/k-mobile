@@ -17,8 +17,15 @@ struct ReadingsProvider: TimelineProvider {
         completion(context.isPreview ? placeholder(in: context) : ReadingsEntry(date: .now, readings: Readings.load()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<ReadingsEntry>) -> Void) {
-        // the app reloads the timelines when a reading changes; this only refreshes the "how long ago"
-        completion(Timeline(entries: [ReadingsEntry(date: .now, readings: Readings.load())], policy: .after(.now.addingTimeInterval(30 * 60))))
+        // the app reloads the timelines when a reading changes; this only refreshes the "how long ago", and a second
+        // entry turns the reading old once it is (the app may not be opened again for hours)
+        let r = Readings.load()
+        var entries = [ReadingsEntry(date: .now, readings: r)]
+        if let r {
+            let turnsOld = r.at.addingTimeInterval(Readings.staleAfter + 1)
+            if turnsOld > .now { entries.append(ReadingsEntry(date: turnsOld, readings: r)) }
+        }
+        completion(Timeline(entries: entries, policy: .after(.now.addingTimeInterval(30 * 60))))
     }
 }
 
@@ -29,30 +36,57 @@ private let warn = Color(red: 0.918, green: 0.718, blue: 0.396)
 private let ground = LinearGradient(colors: [Color(hue: 0.555, saturation: 0.12, brightness: 0.15), Color(hue: 0.555, saturation: 0.12, brightness: 0.10)],
                                     startPoint: .topLeading, endPoint: .bottomTrailing)
 
-/// Agents: what needs your yes, the first one's name, what is working.
+/// Agents: what needs your yes, the first one's name, what is working. With no reading it says so (never a "nothing
+/// needs you" it doesn't know); an old reading is dimmed and shows its age.
 struct AgentsWidgetView: View {
     @Environment(\.widgetFamily) var family
     let entry: ReadingsEntry
     var body: some View {
-        let r = entry.readings
+        if let r = entry.readings { reading(r, old: r.isStale(at: entry.date)) } else { none }
+    }
+
+    @ViewBuilder private var none: some View {
         switch family {
         case .accessoryCircular:
-            Gauge(value: Double(min(r?.needs ?? 0, 9)), in: 0...9) { Image(systemName: "terminal") } currentValueLabel: { Text("\(r?.needs ?? 0)") }
+            Gauge(value: 0, in: 0...9) { Image(systemName: "terminal") } currentValueLabel: { Text("–") }
                 .gaugeStyle(.accessoryCircularCapacity)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Text("agents").font(.caption2).foregroundStyle(.secondary)
-                Text((r?.needs ?? 0) == 0 ? "nothing needs you" : (r?.needs ?? 0) == 1 ? "1 needs you" : "\(r?.needs ?? 0) need you").font(.headline)
-                if let first = r?.first, !first.isEmpty { Text(first).font(.caption).lineLimit(1) }
+                Text("open k-hole once").font(.headline)
             }
         default:
             VStack(alignment: .leading, spacing: 4) {
                 Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(muted)
                 Spacer()
-                Text("\(r?.needs ?? 0)").font(.system(size: 34, weight: .regular)).foregroundStyle((r?.needs ?? 0) > 0 ? warn : ink)
-                Text((r?.needs ?? 0) == 1 ? "needs you" : (r?.needs ?? 0) > 1 ? "need you" : "nothing needs you").font(.system(size: 13)).foregroundStyle(ink)
-                if family != .systemSmall, let first = r?.first, !first.isEmpty { Text(first).font(.system(size: 13)).foregroundStyle(muted).lineLimit(1) }
-                if let r { Text(r.at, style: .relative).font(.system(size: 11)).foregroundStyle(muted) }
+                Text("open k-hole once").font(.system(size: 14)).foregroundStyle(muted)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private func reading(_ r: Readings, old: Bool) -> some View {
+        switch family {
+        case .accessoryCircular:
+            // an old count isn't drawn as if it were now: a dash
+            Gauge(value: old ? 0 : Double(min(r.needs, 9)), in: 0...9) { Image(systemName: "terminal") } currentValueLabel: { Text(old ? "–" : "\(r.needs)") }
+                .gaugeStyle(.accessoryCircularCapacity)
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Text("agents").font(.caption2).foregroundStyle(.secondary)
+                Text(r.needs == 0 ? "nothing needs you" : r.needs == 1 ? "1 needs you" : "\(r.needs) need you").font(.headline)
+                    .foregroundStyle(old ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
+                if old { Text(r.at, style: .relative).font(.caption).lineLimit(1) }
+                else if !r.first.isEmpty { Text(r.first).font(.caption).lineLimit(1) }
+            }
+        default:
+            VStack(alignment: .leading, spacing: 4) {
+                Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(muted)
+                Spacer()
+                Text("\(r.needs)").font(.system(size: 34, weight: .regular)).foregroundStyle(old ? muted : r.needs > 0 ? warn : ink)
+                Text(r.needs == 1 ? "needs you" : r.needs > 1 ? "need you" : "nothing needs you").font(.system(size: 13)).foregroundStyle(old ? muted : ink)
+                if family != .systemSmall, !r.first.isEmpty { Text(r.first).font(.system(size: 13)).foregroundStyle(muted).lineLimit(1) }
+                Text(r.at, style: .relative).font(.system(size: 11)).foregroundStyle(old ? warn : muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }

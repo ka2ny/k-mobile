@@ -84,4 +84,18 @@ final class ReadingsTests: XCTestCase {
         r.save()
         XCTAssertEqual(Readings.load(), r)
     }
+
+    func testAReadingTurnsOldAfterAQuarterHour() {
+        let r = Readings(at: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertFalse(r.isStale(at: r.at.addingTimeInterval(60)))
+        XCTAssertTrue(r.isStale(at: r.at.addingTimeInterval(Readings.staleAfter + 1)))
+    }
+
+    @MainActor func testForgettingTheComputerClearsItsReadings() {
+        let before = Readings.load()
+        defer { if let before { before.save() } }
+        Readings(at: .now).save()
+        AppModel().forget()
+        XCTAssertNil(Readings.load())
+    }
 }

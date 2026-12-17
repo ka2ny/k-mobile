@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import WidgetKit
 
 /// k-hole for iPhone. Its screens are the phone app's own (the computer serves them; one design for both), drawn
 /// edge to edge in a web view; the app adds what a web page can't do on an iPhone.
@@ -65,6 +66,9 @@ final class AppModel: ObservableObject {
     func forget() {
         Shared.computer = nil
         computer = nil
+        // the last computer's readings go too: a widget never shows a computer this phone isn't paired with
+        Readings.clear()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// khole://share (the Share Sheet left files for k-beam), khole://kchain (set up a board), khole://open?path=/agents/
