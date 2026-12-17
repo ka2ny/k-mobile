@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
     @Published var computer: URL? = Shared.computer
     /// A page to open in the shell next (a pairing link, a k-beam step); the shell takes it and clears it.
     @Published var pending: URL?
+    /// The Share Sheet's folder for k-beam (khole://share?id=…), delivered when k-beam says it is ready.
+    var pendingShare: String?
     /// The k-chain setup sheet.
     @Published var settingUpBoard = false
     /// The shell's web view: what the app asks the computer goes through it, with the phone app's own pairing.
@@ -71,11 +73,16 @@ final class AppModel: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// khole://share (the Share Sheet left files for k-beam), khole://kchain (set up a board), khole://open?path=/agents/
+    /// khole://share?id=<folder> (the Share Sheet left files for k-beam), khole://kchain (set up a board), khole://open?path=/agents/
     func open(_ url: URL) {
         guard url.scheme == "khole" else { return }
         switch url.host {
-        case "share": if let base = computer { pending = base.appendingPathComponent("beam/").appending(queryItems: [URLQueryItem(name: "native-share", value: "1")]) }
+        case "share":
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+            if let base = computer, Shared.shareFolder(id) != nil {
+                pendingShare = id
+                pending = base.appendingPathComponent("beam/").appending(queryItems: [URLQueryItem(name: "native-share", value: "1")])
+            }
         case "kchain": settingUpBoard = true
         case "open":
             let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value ?? "/"

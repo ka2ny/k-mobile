@@ -75,6 +75,44 @@ final class ShareInboxTests: XCTestCase {
     }
 }
 
+final class ShareFolderTests: XCTestCase {
+    func testOnlyAShareIdNamesAFolder() {
+        let inbox = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("inbox")
+        let id = UUID().uuidString
+        XCTAssertEqual(Shared.shareFolder(id, in: inbox)?.lastPathComponent, id)
+        XCTAssertNil(Shared.shareFolder("../elsewhere", in: inbox))
+        XCTAssertNil(Shared.shareFolder(nil, in: inbox))
+    }
+
+    func testPruneDropsOldSharesAndLooseFiles() throws {
+        let fm = FileManager.default
+        let inbox = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("inbox-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: inbox) }
+        let fresh = inbox.appendingPathComponent(UUID().uuidString), old = inbox.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
+        try fm.createDirectory(at: old, withIntermediateDirectories: true)
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * 24 * 60 * 60)], ofItemAtPath: old.path)
+        try Data("x".utf8).write(to: inbox.appendingPathComponent("1-shared.txt"))      // the layout before folders
+        Shared.pruneInbox(inbox)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: inbox.path), [fresh.lastPathComponent])
+    }
+
+    @MainActor func testShareLinkNamesItsFolder() {
+        let model = AppModel()
+        defer { model.forget() }
+        XCTAssertTrue(model.paired(with: URL(string: "https://pc.local:8443/")!))
+        model.pending = nil
+        let id = UUID().uuidString
+        model.open(URL(string: "khole://share?id=\(id)")!)
+        XCTAssertEqual(model.pendingShare, id)
+        XCTAssertNotNil(model.pending)
+        model.pendingShare = nil; model.pending = nil
+        model.open(URL(string: "khole://share")!)
+        XCTAssertNil(model.pendingShare)
+        XCTAssertNil(model.pending)
+    }
+}
+
 final class ReadingsTests: XCTestCase {
     func testReadingsRoundTrip() throws {
         let before = Readings.load()

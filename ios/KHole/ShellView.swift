@@ -77,7 +77,7 @@ struct WebShell: UIViewRepresentable {
                 default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
             case "unpaired": model.forget()
-            case "share-ready": ShareInbox.deliver(to: web)
+            case "share-ready": ShareInbox.deliver(to: web, share: model.pendingShare); model.pendingShare = nil
             default: break
             }
         }
