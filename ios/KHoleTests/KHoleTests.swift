@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 @testable import KHole
 
 /// The app's pure parts: what a pairing code stores, where a khole:// link goes, the share inbox, the readings.
@@ -110,6 +111,17 @@ final class ShareFolderTests: XCTestCase {
         model.open(URL(string: "khole://share")!)
         XCTAssertNil(model.pendingShare)
         XCTAssertNil(model.pending)
+    }
+}
+
+final class ScannerTests: XCTestCase {
+    @MainActor func testARefusedCameraIsExplainedNotBlack() {
+        typealias C = QRScannerView.ScannerController
+        XCTAssertEqual(C.plan(.authorized, hasCamera: true), .scan)
+        XCTAssertEqual(C.plan(.notDetermined, hasCamera: true), .ask)
+        XCTAssertEqual(C.plan(.denied, hasCamera: true), .refused)
+        XCTAssertEqual(C.plan(.restricted, hasCamera: true), .refused)
+        XCTAssertEqual(C.plan(.authorized, hasCamera: false), .noCamera)
     }
 }
 
