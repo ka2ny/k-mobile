@@ -79,7 +79,8 @@ final class AppModel: ObservableObject {
         switch url.host {
         case "share":
             let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
-            if let base = computer, Shared.shareFolder(id) != nil {
+            // only a share's own id (a UUID) is taken; its folder is looked up when k-beam is ready
+            if let base = computer, let id, UUID(uuidString: id) != nil {
                 pendingShare = id
                 pending = base.appendingPathComponent("beam/").appending(queryItems: [URLQueryItem(name: "native-share", value: "1")])
             }
