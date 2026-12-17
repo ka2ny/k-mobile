@@ -43,6 +43,30 @@ final class PairingTests: XCTestCase {
     }
 }
 
+final class KChainSetupTests: XCTestCase {
+    @MainActor func testTheLinkEndingAfterSuccessKeepsTheDoneScreen() {
+        let setup = KChainSetup()
+        setup.step = .done("k-chain-F3B8")
+        setup.linkEnded()
+        XCTAssertEqual(setup.step, .done("k-chain-F3B8"))
+    }
+
+    @MainActor func testTheLinkEndingAfterCloseSaysNothing() {
+        let setup = KChainSetup()
+        setup.step = .working("listening for wi-fi…")
+        setup.stop()
+        setup.linkEnded()
+        XCTAssertEqual(setup.step, .working("listening for wi-fi…"))
+    }
+
+    @MainActor func testTheLinkEndingMidwaySaysItDropped() {
+        let setup = KChainSetup()
+        setup.step = .working("listening for wi-fi…")
+        setup.linkEnded()
+        guard case .failed = setup.step else { return XCTFail("\(setup.step)") }
+    }
+}
+
 final class ShareInboxTests: XCTestCase {
     func testMimeFollowsTheExtension() {
         XCTAssertEqual(ShareInbox.mime(for: "IMG_0001.HEIC"), "image/heic")
