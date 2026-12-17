@@ -19,6 +19,17 @@ final class PairingTests: XCTestCase {
         XCTAssertNil(model.computer)
     }
 
+    @MainActor func testAnAddressWithCapitalsStillMatchesWebKitsHost() {
+        let model = AppModel()
+        defer { model.forget() }
+        XCTAssertTrue(model.paired(with: URL(string: "https://MyPC.Tailnet.ts.net:8443/#ticket=abc")!))
+        XCTAssertEqual(model.computer?.host, "mypc.tailnet.ts.net")
+        XCTAssertTrue(model.isComputer(host: "mypc.tailnet.ts.net"))     // as WebKit reports it
+        XCTAssertTrue(model.isComputer(host: "MYPC.tailnet.ts.net"))
+        XCTAssertFalse(model.isComputer(host: "other.tailnet.ts.net"))
+        XCTAssertFalse(model.isComputer(host: nil))
+    }
+
     @MainActor func testOpenKeepsPathsOnTheComputer() throws {
         let model = AppModel()
         defer { model.forget() }

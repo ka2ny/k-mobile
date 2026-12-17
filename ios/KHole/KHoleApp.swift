@@ -45,13 +45,21 @@ final class AppModel: ObservableObject {
     /// A computer's pairing code (what Settings > Remote > Pair a phone shows): `https://<name>:<port>/#ticket=…`.
     /// Only https, and only the fragment carries the ticket (never a request line), as the phone app expects.
     func paired(with link: URL) -> Bool {
-        guard link.scheme == "https", let host = link.host, !host.isEmpty else { return false }
+        // host names are case-blind, and WebKit reports them in lower case: keep it that way, so the shell's
+        // test (`isComputer`) matches an address typed or copied as MyPC.tailnet.ts.net
+        guard link.scheme == "https", let host = link.host?.lowercased(), !host.isEmpty else { return false }
         var c = URLComponents(); c.scheme = "https"; c.host = host; c.port = link.port; c.path = "/"
         guard let home = c.url else { return false }
         Shared.computer = home
         computer = home
         pending = link
         return true
+    }
+
+    /// Whether a host WebKit reports is the paired computer's (host names compare case-blind).
+    func isComputer(host: String?) -> Bool {
+        guard let host, let mine = computer?.host, !mine.isEmpty else { return false }
+        return host.lowercased() == mine.lowercased()
     }
 
     func forget() {

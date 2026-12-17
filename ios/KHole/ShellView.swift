@@ -62,8 +62,7 @@ struct WebShell: UIViewRepresentable {
 
         func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
             // only the computer's own pages speak to the app
-            guard let origin = model.computer, message.frameInfo.isMainFrame,
-                  message.frameInfo.securityOrigin.host == origin.host,
+            guard message.frameInfo.isMainFrame, model.isComputer(host: message.frameInfo.securityOrigin.host),
                   let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
             switch type {
             case "readings": readings(body)
@@ -101,7 +100,7 @@ struct WebShell: UIViewRepresentable {
         // the computer's pages stay here; anything else opens in Safari
         func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url else { return decisionHandler(.cancel) }
-            if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" || url.host == model.computer?.host { return decisionHandler(.allow) }
+            if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" || model.isComputer(host: url.host) { return decisionHandler(.allow) }
             if action.targetFrame?.isMainFrame ?? true, ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
                 UIApplication.shared.open(url)
             }
@@ -110,13 +109,13 @@ struct WebShell: UIViewRepresentable {
         // window.open (k-beam's links): the same rule
         func webView(_ web: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url {
-                if url.host == model.computer?.host { web.load(action.request) } else { UIApplication.shared.open(url) }
+                if model.isComputer(host: url.host) { web.load(action.request) } else { UIApplication.shared.open(url) }
             }
             return nil
         }
         // the camera and microphone the pages ask for (the Assistant's voice, k-beam's camera) go to the system's own prompt
         func webView(_ web: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-            decisionHandler(origin.host == model.computer?.host ? .prompt : .deny)
+            decisionHandler(model.isComputer(host: origin.host) ? .prompt : .deny)
         }
         func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }
     }
