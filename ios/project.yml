@@ -2,9 +2,10 @@
 # khole-web) with what only a native app can do: setting up a k-chain over Bluetooth, Home Screen and Lock Screen
 # widgets, the Share Sheet to k-beam. The screens themselves stay the phone app's, so there is one design.
 #
-#   brew install xcodegen && cd ios && xcodegen && open KHole.xcodeproj
+#   ios/tools/xcodegen.sh && open ios/KHole.xcodeproj      (a pinned XcodeGen release)
 #
-# CI: .github/workflows/ios.yml builds it for the simulator and takes screenshots (no signing).
+# CI: .github/workflows/ios.yml and codemagic.yaml build it for the simulator, run KHoleTests and take
+# screenshots (no signing).
 name: KHole
 options:
   bundleIdPrefix: os.khole
@@ -21,7 +22,7 @@ settings:
 packages:
   ESPProvision:
     url: https://github.com/espressif/esp-idf-provisioning-ios
-    from: "3.0.0"
+    exactVersion: "3.2.0"                # pinned: it carries the Wi-Fi password and the companion PIN; bump by hand
 targets:
   KHole:
     type: application
@@ -108,10 +109,25 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: os.khole.app.share
+  KHoleTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KHoleTests
+    dependencies:
+      - target: KHole
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: os.khole.app.tests
+        GENERATE_INFOPLIST_FILE: "YES"
 schemes:
   KHole:
     build:
       targets:
         KHole: all
+        KHoleTests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets: [KHoleTests]

@@ -1,0 +1,52 @@
+import XCTest
+@testable import KHole
+
+/// The app's pure parts: what a pairing code stores, where a khole:// link goes, the share inbox, the readings.
+final class PairingTests: XCTestCase {
+    @MainActor func testPairingKeepsOnlyTheComputersHome() throws {
+        let model = AppModel()
+        defer { model.forget() }
+        XCTAssertTrue(model.paired(with: URL(string: "https://pc.tailnet.ts.net:8443/#ticket=abc")!))
+        XCTAssertEqual(model.computer?.absoluteString, "https://pc.tailnet.ts.net:8443/")
+        XCTAssertEqual(model.pending?.fragment, "ticket=abc")
+    }
+
+    @MainActor func testPairingRefusesPlainHttp() {
+        let model = AppModel()
+        defer { model.forget() }
+        model.forget()
+        XCTAssertFalse(model.paired(with: URL(string: "http://pc.local:8443/")!))
+        XCTAssertNil(model.computer)
+    }
+
+    @MainActor func testOpenKeepsPathsOnTheComputer() throws {
+        let model = AppModel()
+        defer { model.forget() }
+        XCTAssertTrue(model.paired(with: URL(string: "https://pc.local:8443/")!))
+        model.pending = nil
+        model.open(URL(string: "khole://open?path=/agents/")!)
+        XCTAssertEqual(model.pending?.absoluteString, "https://pc.local:8443/agents/")
+        model.pending = nil
+        model.open(URL(string: "khole://open?path=//elsewhere.example/")!)
+        XCTAssertNil(model.pending)
+    }
+}
+
+final class ShareInboxTests: XCTestCase {
+    func testMimeFollowsTheExtension() {
+        XCTAssertEqual(ShareInbox.mime(for: "IMG_0001.HEIC"), "image/heic")
+        XCTAssertEqual(ShareInbox.mime(for: "clip.mov"), "video/quicktime")
+        XCTAssertEqual(ShareInbox.mime(for: "notes"), "application/octet-stream")
+    }
+}
+
+final class ReadingsTests: XCTestCase {
+    func testReadingsRoundTrip() throws {
+        let before = Readings.load()
+        defer { if let before { before.save() } else { Shared.defaults.removeObject(forKey: Readings.key) } }
+        var r = Readings(at: Date(timeIntervalSince1970: 1_800_000_000))
+        r.needs = 2; r.first = "fix the build"
+        r.save()
+        XCTAssertEqual(Readings.load(), r)
+    }
+}
