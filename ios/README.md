@@ -15,17 +15,21 @@ web page can't do on an iPhone:
 
 ## Build
 
-A Mac with Xcode 16 (the PX13 can't build iOS):
+A Mac with Xcode 16.4 (the PX13 can't build iOS). Both pipelines pin Xcode 16.4, XcodeGen (`tools/xcodegen.sh`
+fetches one release) and ESPProvision (`exactVersion` in `project.yml`): bump them by hand, in a commit.
 
 ```sh
-brew install xcodegen
-cd ios && xcodegen generate && open KHole.xcodeproj
+ios/tools/xcodegen.sh && open ios/KHole.xcodeproj
 ```
+
+`KHoleTests` holds the unit tests for the pure parts (pairing addresses, `khole://` links, the share inbox, the
+readings); `xcodebuild … test` (Product > Test) runs them, and both pipelines do.
 
 To run it on an iPhone, set your team in `project.yml` (`DEVELOPMENT_TEAM`): an Apple Developer account for TestFlight;
 a free Apple ID installs from Xcode for seven days.
 
-Without a Mac: the `ios` workflow (Actions > ios > Run workflow) builds it for the simulator and keeps screenshots.
+Without a Mac: the `ios` workflow (Actions > ios > Run workflow) builds it for the simulator, runs the unit tests and keeps
+screenshots and the build logs.
 
 ## How the page and the app talk
 

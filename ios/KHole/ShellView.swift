@@ -52,6 +52,9 @@ struct WebShell: UIViewRepresentable {
     final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         let model: AppModel
         weak var web: WKWebView?
+        /// When the widgets last read the readings: they are reloaded on a change, and at least this often while
+        /// Home sends readings, so their "how long ago" follows the newest reading.
+        private var widgetsRead = Date.distantPast
         init(model: AppModel) { self.model = model }
 
         /// What the page sees: the app's features, so switch.js shows Set up a k-chain and the like only here.
@@ -62,8 +65,7 @@ struct WebShell: UIViewRepresentable {
 
         func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
             // only the computer's own pages speak to the app
-            guard let origin = model.computer, message.frameInfo.isMainFrame,
-                  message.frameInfo.securityOrigin.host == origin.host,
+            guard message.frameInfo.isMainFrame, model.isComputer(host: message.frameInfo.securityOrigin.host),
                   let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
             switch type {
             case "readings": readings(body)
@@ -75,7 +77,7 @@ struct WebShell: UIViewRepresentable {
                 default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
             case "unpaired": model.forget()
-            case "share-ready": ShareInbox.deliver(to: web)
+            case "share-ready": ShareInbox.deliver(to: web, share: model.pendingShare); model.pendingShare = nil
             default: break
             }
         }
@@ -92,16 +94,18 @@ struct WebShell: UIViewRepresentable {
             }
             r.storageFree = b["storageFree"] as? Double
             r.memoryPercent = b["memory"] as? Int
-            if r != Readings.load().map({ var o = $0; o.at = r.at; return o }) {
-                r.save()
+            let changed = r != Readings.load().map({ var o = $0; o.at = r.at; return o })
+            r.save()
+            if changed || r.at.timeIntervalSince(widgetsRead) > 5 * 60 {
+                widgetsRead = r.at
                 WidgetCenter.shared.reloadAllTimelines()
-            } else { r.save() }
+            }
         }
 
         // the computer's pages stay here; anything else opens in Safari
         func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url else { return decisionHandler(.cancel) }
-            if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" || url.host == model.computer?.host { return decisionHandler(.allow) }
+            if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" || model.isComputer(host: url.host) { return decisionHandler(.allow) }
             if action.targetFrame?.isMainFrame ?? true, ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
                 UIApplication.shared.open(url)
             }
@@ -110,13 +114,13 @@ struct WebShell: UIViewRepresentable {
         // window.open (k-beam's links): the same rule
         func webView(_ web: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url {
-                if url.host == model.computer?.host { web.load(action.request) } else { UIApplication.shared.open(url) }
+                if model.isComputer(host: url.host) { web.load(action.request) } else { UIApplication.shared.open(url) }
             }
             return nil
         }
         // the camera and microphone the pages ask for (the Assistant's voice, k-beam's camera) go to the system's own prompt
         func webView(_ web: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-            decisionHandler(origin.host == model.computer?.host ? .prompt : .deny)
+            decisionHandler(model.isComputer(host: origin.host) ? .prompt : .deny)
         }
         func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }
     }

@@ -6,13 +6,12 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
-      xcode: latest
+      xcode: 16.4                         # pinned: a newer Xcode is a commit, not a surprise
     scripts:
       - name: Generate the project
         script: |
           set -euo pipefail
-          brew install xcodegen
-          cd ios && xcodegen generate
+          ios/tools/xcodegen.sh               # a pinned XcodeGen release
       - name: Build for the simulator
         script: |
           set -euo pipefail
@@ -22,6 +21,12 @@ workflows:
           echo "SIM_NAME=$SIM" >> "$CM_ENV"
           xcodebuild -project KHole.xcodeproj -scheme KHole -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" \
             -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tee build/sim-build.log | tail -n 60
+      - name: Unit tests
+        script: |
+          set -euo pipefail
+          cd ios
+          xcodebuild -project KHole.xcodeproj -scheme KHole -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM_NAME" \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO test | tee build/sim-test.log | tail -n 60
       - name: Simulator screenshots
         script: |
           set -euo pipefail
