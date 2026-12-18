@@ -114,6 +114,9 @@ final class KChainSetup: NSObject, ObservableObject, ESPDeviceConnectionDelegate
     @Published var step: Step = .intro
     private var device: ESPDevice?
     private var pop = "", username = "wifiprov"
+    /// Set once the board took the network or setup was closed: the link ending after that is expected (the app
+    /// disconnects, and the board leaves setup about a second after success), not a failure.
+    private var finished = false
 
     /// The board's setup code: Espressif's QR JSON. Only a BLE board named k-chain-…, Security 2.
     func start(code: String, model: AppModel) {
@@ -126,6 +129,7 @@ final class KChainSetup: NSObject, ObservableObject, ESPDeviceConnectionDelegate
             return
         }
         self.pop = pop
+        self.finished = false
         self.username = q["username"] as? String ?? "wifiprov"
         step = .working("asking your computer for the pairing details…")
         Task {
@@ -150,7 +154,7 @@ final class KChainSetup: NSObject, ObservableObject, ESPDeviceConnectionDelegate
                             switch status {
                             case .connected: self.handOver(answer.json)
                             case .failedToConnect: self.step = .failed("the k-chain didn't take the code. check it shows the same code and try again.")
-                            default: self.step = .failed("the link to the k-chain dropped. try again close to it.")
+                            default: self.linkEnded()
                             }
                         }
                     }
@@ -195,7 +199,7 @@ final class KChainSetup: NSObject, ObservableObject, ESPDeviceConnectionDelegate
             Task { @MainActor in
                 guard let self else { return }
                 switch status {
-                case .success: self.step = .done(device.name); device.disconnect()
+                case .success: self.finished = true; self.step = .done(device.name); device.disconnect()
                 case .configApplied: self.step = .working("it is joining \(ssid)…")
                 case .failure: self.step = .failed("it couldn't join \(ssid). check the password and try again.")
                 }
@@ -203,7 +207,14 @@ final class KChainSetup: NSObject, ObservableObject, ESPDeviceConnectionDelegate
         }
     }
 
-    func stop() { device?.disconnect(); device = nil }
+    func stop() { finished = true; device?.disconnect(); device = nil }
+
+    /// ESPProvision keeps the connect handler and calls it again whenever the Bluetooth link ends.
+    func linkEnded() {
+        if finished { return }
+        if case .done = step { return }
+        step = .failed("the link to the k-chain dropped. try again close to it.")
+    }
 
     // ESPDeviceConnectionDelegate: the code from the board's screen, and the Security 2 user
     nonisolated func getProofOfPossesion(forDevice: ESPDevice, completionHandler: @escaping (String) -> Void) {

@@ -12,10 +12,30 @@ enum Shared {
         set { defaults.set(newValue?.absoluteString, forKey: "computer") }
     }
 
-    /// The folder the Share Sheet puts files in for the app to hand k-beam.
+    /// The folder the Share Sheet puts files in for the app to hand k-beam: one folder per share, named by a UUID,
+    /// so a share is delivered alone (never with one left from before).
     static var inbox: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
             .appendingPathComponent("share-inbox", isDirectory: true)
+    }
+
+    /// One share's folder in the inbox; nil for anything that isn't a share's id.
+    static func shareFolder(_ id: String?, in inbox: URL? = Shared.inbox) -> URL? {
+        guard let id, let uuid = UUID(uuidString: id), let inbox else { return nil }
+        return inbox.appendingPathComponent(uuid.uuidString, isDirectory: true)
+    }
+
+    /// Drops what the inbox kept longer than a day (a share the app never delivered) and loose files from before
+    /// shares had their own folders.
+    static func pruneInbox(_ inbox: URL? = Shared.inbox, now: Date = Date()) {
+        guard let inbox, let names = try? FileManager.default.contentsOfDirectory(atPath: inbox.path) else { return }
+        for name in names {
+            let item = inbox.appendingPathComponent(name)
+            let made = (try? FileManager.default.attributesOfItem(atPath: item.path)[.modificationDate] as? Date) ?? .distantPast
+            if UUID(uuidString: name) == nil || now.timeIntervalSince(made) > 24 * 60 * 60 {
+                try? FileManager.default.removeItem(at: item)
+            }
+        }
     }
 }
 
@@ -32,6 +52,11 @@ struct Readings: Codable, Equatable {
     var memoryPercent: Int?
 
     static let key = "readings"
+    /// Readings change only while the app is open on Home: past this they are shown as old, not as now.
+    static let staleAfter: TimeInterval = 15 * 60
+    func isStale(at now: Date) -> Bool { now.timeIntervalSince(at) > Readings.staleAfter }
+    static func clear() { Shared.defaults.removeObject(forKey: key) }
+
     static func load() -> Readings? {
         guard let data = Shared.defaults.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(Readings.self, from: data)

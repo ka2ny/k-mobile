@@ -15,15 +15,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app || true; xcodebuild -version
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app && xcodebuild -version   # pinned, as in codemagic.yaml
       - name: Project
-        run: brew install xcodegen && cd ios && xcodegen generate
+        run: ios/tools/xcodegen.sh
       - name: Build (simulator)
         run: |
+          set -euo pipefail
+          cd ios
+          mkdir -p build
+          xcodebuild -project KHole.xcodeproj -scheme KHole -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build | tee build/build.log | tail -n 80
+      - name: Unit tests
+        run: |
+          set -euo pipefail
           cd ios
           xcodebuild -project KHole.xcodeproj -scheme KHole -sdk iphonesimulator \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 80
+            CODE_SIGNING_ALLOWED=NO test | tee build/test.log | tail -n 80
       - name: Screenshots
         run: |
           set -e
@@ -42,4 +51,6 @@ jobs:
         if: always()
         with:
           name: ios-simulator-shots
-          path: shots/
+          path: |
+            shots/
+            ios/build/*.log
