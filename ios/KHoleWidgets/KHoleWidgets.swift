@@ -29,10 +29,6 @@ struct ReadingsProvider: TimelineProvider {
     }
 }
 
-private let ink = Color(red: 0.933, green: 0.945, blue: 0.925)
-private let muted = Color(red: 0.612, green: 0.659, blue: 0.667)
-private let accent = Color(red: 0.718, green: 0.843, blue: 0.761)
-private let warn = Color(red: 0.918, green: 0.718, blue: 0.396)
 private let ground = LinearGradient(colors: [Color(hue: 0.555, saturation: 0.12, brightness: 0.15), Color(hue: 0.555, saturation: 0.12, brightness: 0.10)],
                                     startPoint: .topLeading, endPoint: .bottomTrailing)
 
@@ -53,13 +49,13 @@ struct AgentsWidgetView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Text("agents").font(.caption2).foregroundStyle(.secondary)
-                Text("open k-hole once").font(.headline)
+                Text(Shared.grouped ? "open k-hole once" : "signed without its app group").font(.headline)
             }
         default:
             VStack(alignment: .leading, spacing: 4) {
-                Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(muted)
+                Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(Ink.muted)
                 Spacer()
-                Text("open k-hole once").font(.system(size: 14)).foregroundStyle(muted)
+                Text(Shared.grouped ? "open k-hole once" : "signed without its app group").font(.system(size: 14)).foregroundStyle(Ink.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
@@ -81,12 +77,12 @@ struct AgentsWidgetView: View {
             }
         default:
             VStack(alignment: .leading, spacing: 4) {
-                Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(muted)
+                Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(Ink.muted)
                 Spacer()
-                Text("\(r.needs)").font(.system(size: 34, weight: .regular)).foregroundStyle(old ? muted : r.needs > 0 ? warn : ink)
-                Text(r.needs == 1 ? "needs you" : r.needs > 1 ? "need you" : "nothing needs you").font(.system(size: 13)).foregroundStyle(old ? muted : ink)
-                if family != .systemSmall, !r.first.isEmpty { Text(r.first).font(.system(size: 13)).foregroundStyle(muted).lineLimit(1) }
-                Text(r.at, style: .relative).font(.system(size: 11)).foregroundStyle(old ? warn : muted)
+                Text("\(r.needs)").font(.system(size: 34, weight: .regular)).foregroundStyle(old ? Ink.muted : r.needs > 0 ? Ink.warn : Ink.text)
+                Text(r.needs == 1 ? "needs you" : r.needs > 1 ? "need you" : "nothing needs you").font(.system(size: 13)).foregroundStyle(old ? Ink.muted : Ink.text)
+                if family != .systemSmall, !r.first.isEmpty { Text(r.first).font(.system(size: 13)).foregroundStyle(Ink.muted).lineLimit(1) }
+                Text(r.at, style: .relative).font(.system(size: 11)).foregroundStyle(old ? Ink.warn : Ink.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
@@ -107,16 +103,16 @@ struct ComputerWidgetView: View {
             } else { Image(systemName: "desktopcomputer") }
         default:
             VStack(alignment: .leading, spacing: 4) {
-                Label("this computer", systemImage: "laptopcomputer").font(.system(size: 12)).foregroundStyle(muted)
+                Label("this computer", systemImage: "laptopcomputer").font(.system(size: 12)).foregroundStyle(Ink.muted)
                 Spacer()
                 if let b = r?.battery {
-                    Text("\(b.level)%").font(.system(size: 34)).foregroundStyle(ink)
-                    Text(b.charging ? "charging" : "on battery").font(.system(size: 13)).foregroundStyle(ink)
+                    Text("\(b.level)%").font(.system(size: 34)).foregroundStyle(Ink.text)
+                    Text(b.charging ? "charging" : "on battery").font(.system(size: 13)).foregroundStyle(Ink.text)
                 } else if let free = r?.storageFree {
-                    Text(free >= 1e12 ? String(format: "%.1f tb", free / 1e12) : "\(Int(free / 1e9)) gb").font(.system(size: 30)).foregroundStyle(ink)
-                    Text("free").font(.system(size: 13)).foregroundStyle(ink)
+                    Text(free >= 1e12 ? String(format: "%.1f tb", free / 1e12) : "\(Int(free / 1e9)) gb").font(.system(size: 30)).foregroundStyle(Ink.text)
+                    Text("free").font(.system(size: 13)).foregroundStyle(Ink.text)
                 } else {
-                    Text("open k-hole once").font(.system(size: 14)).foregroundStyle(muted)
+                    Text(Shared.grouped ? "open k-hole once" : "signed without its app group").font(.system(size: 14)).foregroundStyle(Ink.muted)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

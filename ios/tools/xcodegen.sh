@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate ios/KHole.xcodeproj with one fixed XcodeGen release (both pipelines use this; a newer XcodeGen can
+# Generate ios/KHole.xcodeproj with one fixed XcodeGen release (Codemagic uses this too; a newer XcodeGen can
 # change the generated project with no commit here). Run from anywhere: ios/tools/xcodegen.sh
 set -euo pipefail
 XCODEGEN_VERSION=2.49.1

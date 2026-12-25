@@ -34,7 +34,8 @@ final class AppModel: ObservableObject {
     struct PageAnswer { let status: Int; let json: [String: Any] }
     /// GET one of the computer's /app/ paths as the phone app would (its cookie, same origin).
     func ask(_ path: String) async throws -> PageAnswer {
-        guard let web, path.hasPrefix("/app/") else { throw URLError(.notConnectedToInternet) }
+        precondition(path.hasPrefix("/app/"), "only the phone app's own paths")
+        guard let web else { throw URLError(.cancelled) }          // no page to ask through: not paired
         let js = """
         const r = await fetch(path, { credentials: "same-origin", cache: "no-store" });
         return { status: r.status, body: await r.text() };

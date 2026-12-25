@@ -33,7 +33,7 @@ struct ConnectView: View {
             QRScannerView { text in
                 scanning = false
                 if let url = URL(string: text), model.paired(with: url) { problem = "" }
-                else { problem = "that isn't a k-hole pairing code. pair a phone on the computer and scan the code it shows." }
+                else { problem = String(localized: "that isn't a k-hole pairing code. pair a phone on the computer and scan the code it shows.") }
             }
             .ignoresSafeArea()
         }
@@ -42,7 +42,7 @@ struct ConnectView: View {
                 .textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
             Button("connect") {
                 if let url = URL(string: address.trimmingCharacters(in: .whitespaces)), model.paired(with: url) { problem = "" }
-                else { problem = "the address starts with https:// and names your computer." }
+                else { problem = String(localized: "the address starts with https:// and names your computer.") }
             }
             Button("cancel", role: .cancel) {}
         } message: {
@@ -51,23 +51,13 @@ struct ConnectView: View {
     }
 }
 
-/// The phone app's colours (remote/app/switch.css, the dark look).
-enum Ink {
-    static let text = Color(red: 0.933, green: 0.945, blue: 0.925)
-    static let muted = Color(red: 0.612, green: 0.659, blue: 0.667)
-    static let accent = Color(red: 0.718, green: 0.843, blue: 0.761)
-    static let warn = Color(red: 0.918, green: 0.718, blue: 0.396)
-    static let fail = Color(red: 0.953, green: 0.608, blue: 0.576)
-    static let glass = Color(hue: 0.555, saturation: 0.12, brightness: 0.14).opacity(0.86)
-}
-
 /// The phone app's glass button: a raised plane, the accent for the main one.
 struct GlassButton: ButtonStyle {
     var primary = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(primary ? Color(red: 0.07, green: 0.12, blue: 0.09) : Ink.text)
+            .foregroundStyle(primary ? Ink.onAccent : Ink.text)
             .background(primary ? AnyShapeStyle(Ink.accent) : AnyShapeStyle(Ink.glass), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(primary ? 0 : 0.12)))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)

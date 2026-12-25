@@ -71,16 +71,16 @@ struct QRScannerView: UIViewControllerRepresentable {
             view.setNeedsLayout()
         }
 
-        private func noCamera() { explain("this device has no camera to scan with.", settings: false) }
+        private func noCamera() { explain(String(localized: "this device has no camera to scan with."), settings: false) }
 
         private func refused() {
-            explain("k-hole may not use the camera. allow it in settings, then scan again.", settings: true)
+            explain(String(localized: "k-hole may not use the camera. allow it in settings, then scan again."), settings: true)
         }
 
         private func explain(_ words: String, settings: Bool) {
             let label = UILabel()
             label.text = words
-            label.textColor = UIColor(red: 0.933, green: 0.945, blue: 0.925, alpha: 1)
+            label.textColor = UIColor(Ink.text)
             label.font = .systemFont(ofSize: 17)
             label.numberOfLines = 0
             label.textAlignment = .center
@@ -90,9 +90,9 @@ struct QRScannerView: UIViewControllerRepresentable {
             stack.alignment = .center
             if settings {
                 var look = UIButton.Configuration.filled()
-                look.title = "open settings"
-                look.baseBackgroundColor = UIColor(red: 0.718, green: 0.843, blue: 0.761, alpha: 1)
-                look.baseForegroundColor = UIColor(red: 0.07, green: 0.12, blue: 0.09, alpha: 1)
+                look.title = String(localized: "open settings")
+                look.baseBackgroundColor = UIColor(Ink.accent)
+                look.baseForegroundColor = UIColor(Ink.onAccent)
                 look.cornerStyle = .large
                 let button = UIButton(configuration: look, primaryAction: UIAction { _ in
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

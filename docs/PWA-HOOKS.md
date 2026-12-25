@@ -5,7 +5,8 @@ computer's khole-web (`https://<computer>:<port>/`, the address in the pairing c
 shows), so the screens are always the computer's current phone app (Home, Remote, k-beam, Agents, Projects, Assistant,
 Wallpaper, the floating menu).
 
-It relies on these pieces in ka2ny/k-flow-os, branch `ios-native` (on top of `phone-final`):
+It relies on these pieces in ka2ny/k-flow-os. They were written on its branch `ios-native` and are not in `main` yet
+(k-flow-os vault, F-0568), so the app's extras stay quiet with today's k-hole:
 
 - `remote/web/khole-web` `GET /app/companion/setup`: the home-network addresses and port boards reach, the companion
   PIN and the certificate's code and words, for a paired phone with full control only (k-chain setup).
