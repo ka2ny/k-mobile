@@ -1,0 +1,3 @@
+NSCameraUsageDescription = "bilgisayarının gösterdiği eşleştirme kodunu ve bir k-chain kodunu taramak için";
+NSBluetoothAlwaysUsageDescription = "bir k-chain kurmak için: wi-fi ağını bu telefondan bluetooth ile alır";
+NSPhotoLibraryAddUsageDescription = "k-beam ile bilgisayarından gelen resimleri kaydetmek için";

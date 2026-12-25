@@ -1,0 +1,3 @@
+NSCameraUsageDescription = "per scansionare il codice di associazione del computer e il codice di una k-chain";
+NSBluetoothAlwaysUsageDescription = "per configurare una k-chain: riceve il tuo wi-fi da questo telefono via bluetooth";
+NSPhotoLibraryAddUsageDescription = "per salvare le immagini che k-beam porta dal computer";

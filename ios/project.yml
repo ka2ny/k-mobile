@@ -4,8 +4,7 @@
 #
 #   ios/tools/xcodegen.sh && open ios/KHole.xcodeproj      (a pinned XcodeGen release)
 #
-# CI: .github/workflows/ios.yml and codemagic.yaml build it for the simulator, run KHoleTests and take
-# screenshots (no signing).
+# codemagic.yaml builds it for the simulator, runs KHoleTests and takes screenshots (no signing). Started by hand.
 name: KHole
 options:
   bundleIdPrefix: os.khole
@@ -46,10 +45,11 @@ targets:
           UIColorName: LaunchBlack
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # an iPad runs it beside other apps only when every orientation is there
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSCameraUsageDescription: "to scan the pairing code your computer shows, and the code a k-chain shows"
-        NSBluetoothAlwaysUsageDescription: "to set up a k-chain: it takes your Wi-Fi from this phone over Bluetooth"
-        NSLocalNetworkUsageDescription: "to reach your computer and your k-chain on your home network"
-        NSPhotoLibraryAddUsageDescription: "to save pictures k-beam brings from your computer"
+        NSBluetoothAlwaysUsageDescription: "to set up a k-chain: it takes your wi-fi from this phone over bluetooth"
+        NSPhotoLibraryAddUsageDescription: "to save pictures k-beam brings from your computer"   # holding a picture > save to photos
         CFBundleURLTypes:
           - CFBundleURLName: os.khole.app
             CFBundleURLSchemes: [khole]

@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -10,8 +11,8 @@ final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(white: 0.07, alpha: 1)
-        label.text = "sending to k-beam…"
-        label.textColor = UIColor(red: 0.933, green: 0.945, blue: 0.925, alpha: 1)
+        label.text = String(localized: "sending to k-beam…")
+        label.textColor = UIColor(Ink.text)
         label.font = .systemFont(ofSize: 17)
         label.numberOfLines = 0
         label.textAlignment = .center
@@ -25,11 +26,12 @@ final class ShareViewController: UIViewController {
 
     private func collect() async {
         // k-beam needs a computer: unpaired, nothing is kept (it would go, unasked, with some later share)
-        guard Shared.computer != nil else { return say("pair k-hole with your computer first: open k-hole and scan the code it shows.") }
+        guard Shared.grouped else { return say(String(localized: "this copy of k-hole was signed without its app group, so sharing can't reach it.")) }
+        guard Shared.computer != nil else { return say(String(localized: "pair k-hole with your computer first: open k-hole and scan the code it shows.")) }
         Shared.pruneInbox()
         let id = UUID().uuidString
         guard let share = Shared.shareFolder(id), (try? FileManager.default.createDirectory(at: share, withIntermediateDirectories: true)) != nil else {
-            return say("k-beam can't keep this here. try again.")
+            return say(String(localized: "k-beam can't keep this here. try again."))
         }
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         var n = 0, saved = 0
@@ -41,7 +43,7 @@ final class ShareViewController: UIViewController {
         }
         if saved > 0 { return done(open: URL(string: "khole://share?id=\(id)")) }
         try? FileManager.default.removeItem(at: share)
-        say("nothing here k-beam can send.")
+        say(String(localized: "nothing here k-beam can send."))
     }
 
     /// One attachment into the share's folder; true only when something was written.
@@ -102,7 +104,8 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// An extension can't open its app directly; the responder chain's openURL does, as Apple's own extensions do.
+    /// An extension can't open its app directly; the responder chain's openURL does. That isn't a public API:
+    /// try sharing on every new iOS (without it the share waits in the inbox and is pruned after a day).
     private func done(open url: URL?) {
         if let url {
             var r: UIResponder? = self

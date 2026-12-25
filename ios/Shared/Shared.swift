@@ -4,6 +4,9 @@ import Foundation
 /// (the widgets draw them; nothing in an extension asks the computer itself), and what the Share Sheet left for k-beam.
 enum Shared {
     static let group = "group.os.khole"
+    /// Whether this copy carries the App Group. An unsigned build re-signed without it keeps an app's readings and
+    /// shares where the extensions can't see them: they say so instead of looking empty.
+    static var grouped: Bool { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil }
     static var defaults: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
 
     /// The phone app's address on the computer (https://<name>:<port>/), set when the app pairs.

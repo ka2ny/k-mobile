@@ -44,6 +44,12 @@ final class PairingTests: XCTestCase {
     }
 }
 
+final class ShellTests: XCTestCase {
+    func testAPageThatKeepsCrashingIsLoadedEverLater() {
+        XCTAssertEqual([1, 2, 3, 4, 9].map(WebShell.Bridge.reloadDelay), [0, 2, 4, 8, 30])
+    }
+}
+
 final class KChainSetupTests: XCTestCase {
     @MainActor func testTheLinkEndingAfterSuccessKeepsTheDoneScreen() {
         let setup = KChainSetup()
