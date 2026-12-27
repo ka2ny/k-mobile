@@ -61,16 +61,22 @@ struct AgentsWidgetView: View {
         }
     }
 
+    /// The computer may not say (agents aren't set up there, or this phone may not see them): never "nothing" then.
+    private func needsYou(_ needs: Int?) -> Text {
+        guard let needs else { return Text("not known") }
+        return Text(needs == 0 ? "nothing needs you" : needs == 1 ? "1 needs you" : "\(needs) need you")
+    }
+
     @ViewBuilder private func reading(_ r: Readings, old: Bool) -> some View {
         switch family {
         case .accessoryCircular:
             // an old count isn't drawn as if it were now: a dash
-            Gauge(value: old ? 0 : Double(min(r.needs, 9)), in: 0...9) { Image(systemName: "terminal") } currentValueLabel: { Text(old ? "–" : "\(r.needs)") }
+            Gauge(value: old ? 0 : Double(min(r.needs ?? 0, 9)), in: 0...9) { Image(systemName: "terminal") } currentValueLabel: { Text(old ? "–" : r.needs.map(String.init) ?? "–") }
                 .gaugeStyle(.accessoryCircularCapacity)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Text("agents").font(.caption2).foregroundStyle(.secondary)
-                Text(r.needs == 0 ? "nothing needs you" : r.needs == 1 ? "1 needs you" : "\(r.needs) need you").font(.headline)
+                needsYou(r.needs).font(.headline)
                     .foregroundStyle(old ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
                 if old { Text(r.at, style: .relative).font(.caption).lineLimit(1) }
                 else if !r.first.isEmpty { Text(r.first).font(.caption).lineLimit(1) }
@@ -79,8 +85,8 @@ struct AgentsWidgetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("agents", systemImage: "terminal").font(.system(size: 12)).foregroundStyle(Ink.muted)
                 Spacer()
-                Text("\(r.needs)").font(.system(size: 34, weight: .regular)).foregroundStyle(old ? Ink.muted : r.needs > 0 ? Ink.warn : Ink.text)
-                Text(r.needs == 1 ? "needs you" : r.needs > 1 ? "need you" : "nothing needs you").font(.system(size: 13)).foregroundStyle(old ? Ink.muted : Ink.text)
+                Text(r.needs.map(String.init) ?? "–").font(.system(size: 34, weight: .regular)).foregroundStyle(old ? Ink.muted : (r.needs ?? 0) > 0 ? Ink.warn : Ink.text)
+                Text(r.needs == nil ? "not known" : r.needs == 1 ? "needs you" : r.needs == 0 ? "nothing needs you" : "need you").font(.system(size: 13)).foregroundStyle(old ? Ink.muted : Ink.text)
                 if family != .systemSmall, !r.first.isEmpty { Text(r.first).font(.system(size: 13)).foregroundStyle(Ink.muted).lineLimit(1) }
                 Text(r.at, style: .relative).font(.system(size: 11)).foregroundStyle(old ? Ink.warn : Ink.muted)
             }

@@ -46,8 +46,8 @@ enum Shared {
 struct Readings: Codable, Equatable {
     struct Battery: Codable, Equatable { var level: Int; var charging: Bool }
     var at: Date
-    var needs: Int = 0            // agents that need your yes
-    var working: Int = 0
+    var needs: Int?               // agents that need your yes; nil when the computer didn't say
+    var working: Int?
     var first: String = ""        // the first one's name
     var assistant: String = ""    // the Assistant's state, in the phone app's words
     var battery: Battery?

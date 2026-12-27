@@ -30,9 +30,12 @@ final class ShareViewController: UIViewController {
         guard Shared.computer != nil else { return say(String(localized: "pair k-hole with your computer first: open k-hole and scan the code it shows.")) }
         Shared.pruneInbox()
         let id = UUID().uuidString
-        guard let share = Shared.shareFolder(id), (try? FileManager.default.createDirectory(at: share, withIntermediateDirectories: true)) != nil else {
-            return say(String(localized: "k-beam can't keep this here. try again."))
-        }
+        // gathered apart and moved in whole: the app never finds half a share
+        let share = FileManager.default.temporaryDirectory.appendingPathComponent(id, isDirectory: true)
+        guard let inbox = Shared.inbox, let kept = Shared.shareFolder(id),
+              (try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)) != nil,
+              (try? FileManager.default.createDirectory(at: share, withIntermediateDirectories: true)) != nil else { return cantKeep() }
+        defer { try? FileManager.default.removeItem(at: share) }
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         var n = 0, saved = 0
         for item in items {
@@ -41,10 +44,12 @@ final class ShareViewController: UIViewController {
                 if await save(provider, to: share, prefix: "\(n)-") { saved += 1 }
             }
         }
-        if saved > 0 { return done(open: URL(string: "khole://share?id=\(id)")) }
-        try? FileManager.default.removeItem(at: share)
-        say(String(localized: "nothing here k-beam can send."))
+        guard saved > 0 else { return say(String(localized: "nothing here k-beam can send.")) }
+        guard (try? FileManager.default.moveItem(at: share, to: kept)) != nil else { return cantKeep() }
+        done(open: URL(string: "khole://share?id=\(id)"))
     }
+
+    private func cantKeep() { say(String(localized: "k-beam can't keep this here. try again.")) }
 
     /// One attachment into the share's folder; true only when something was written.
     private func save(_ p: NSItemProvider, to share: URL, prefix: String) async -> Bool {

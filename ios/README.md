@@ -4,15 +4,16 @@ The native app around the phone app. Its screens are the phone app's own (Home, 
 Assistant, Wallpaper, the floating menu: served by the computer's khole-web, one design for both); the app adds what a
 web page can't do on an iPhone:
 
-- **Pairing by one scan** of the code Settings > Remote > Pair a phone shows (`https://<computer>:<port>/#ticket=…`).
-- **Setting up a k-chain** (the companion board) over Bluetooth: scan the setup code on the board's screen (Espressif's
-  provisioning QR, Security 2 with its proof of possession), the phone hands it the computer's pairing details
-  (`GET /app/companion/setup` → the board's `khole-pair` endpoint) and your Wi-Fi: the board holds the companion PIN and
-  the Wi-Fi password afterwards, the app keeps neither. Needs the firmware's half
-  (ka2ny/k-chain-os `k-moon/main/link/link.c`: BLE provisioning and the `khole-pair` endpoint, still a TODO there).
+- **Pairing by one scan** of the code Settings > Remote > Pair a phone shows (`https://<computer>:<port>/#ticket=…`), or
+  by the computer's address. The app keeps a computer only once k-hole has answered there; when it can't be reached
+  later, the app says why and offers another try or another computer.
+- **Setting up a k-chain** (the companion board) over Bluetooth: pick the board, type the six-digit code on its screen,
+  give it your Wi-Fi. The contract is ka2ny/k-chain-os `k-moon/docs/phone-setup.md` (Espressif's provisioning,
+  Security 1); the app keeps neither the code nor the password, and pairing with the computer stays on the board.
 - **Widgets** on the Home Screen and the Lock Screen (agents that need you, the computer's battery or free space), from
   the readings the phone app's Home already took: a widget never asks the computer.
-- **The Share Sheet's k-beam**: anything shared from another app goes to the computer through k-beam.
+- **The Share Sheet's k-beam**: anything shared from another app goes to the computer through k-beam, in parts, so a long
+  video fits. It leaves the phone's inbox only when the computer has it.
 
 ## Build
 
@@ -42,7 +43,5 @@ Swift files show.
 
 ## How the page and the app talk
 
-The page sees `window.kholeNative` (`{version, features, post(message)}`) and posts: `readings` (hub.js, after
-`/app/widgets`), `kchain` (Settings and the floating menu's Set up a k-chain), `unpaired` (Remote's Unpair),
-`share-ready` (k-beam opened for the Share Sheet), `haptic`. Only the paired computer's own pages are heard; any
-other address opens in Safari.
+[docs/PWA-HOOKS.md](../docs/PWA-HOOKS.md) has every message. Only the paired computer's own pages are heard; any other
+address opens in Safari.

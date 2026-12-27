@@ -21,73 +21,88 @@ struct KHoleApp: App {
 @MainActor
 final class AppModel: ObservableObject {
     /// The phone app's address on the computer; nil until paired.
-    @Published var computer: URL? = Shared.computer
+    @Published private(set) var computer: URL? = Shared.computer
     /// A page to open in the shell next (a pairing link, a k-beam step); the shell takes it and clears it.
     @Published var pending: URL?
-    /// The Share Sheet's folder for k-beam (khole://share?id=…), delivered when k-beam says it is ready.
-    var pendingShare: String?
+    /// Why the computer's page can't be shown; nil while it can.
+    @Published var trouble: Trouble?
+    /// The page the shell last went for: what "try again" loads.
+    var wanted: URL?
+    /// The shell's web view.
+    weak var web: WKWebView?
+    /// Pairing with another computer; the one paired now stays until the new one answers.
+    @Published var pairing = false
     /// The k-chain setup sheet.
     @Published var settingUpBoard = false
-    /// The shell's web view: what the app asks the computer goes through it, with the phone app's own pairing.
-    weak var web: WKWebView?
+    /// Something to say over whatever is shown.
+    @Published var notice: String?
+    /// The share just made (khole://share?id=…), and whether k-beam has come for it.
+    private(set) var share: String?
+    private var shareTaken = false
 
-    struct PageAnswer { let status: Int; let json: [String: Any] }
-    /// GET one of the computer's /app/ paths as the phone app would (its cookie, same origin).
-    func ask(_ path: String) async throws -> PageAnswer {
-        precondition(path.hasPrefix("/app/"), "only the phone app's own paths")
-        guard let web else { throw URLError(.cancelled) }          // no page to ask through: not paired
-        let js = """
-        const r = await fetch(path, { credentials: "same-origin", cache: "no-store" });
-        return { status: r.status, body: await r.text() };
-        """
-        let out = try await web.callAsyncJavaScript(js, arguments: ["path": path], contentWorld: .defaultClient) as? [String: Any] ?? [:]
-        let status = (out["status"] as? NSNumber)?.intValue ?? 0
-        let body = (out["body"] as? String ?? "").data(using: .utf8) ?? Data()
-        return PageAnswer(status: status, json: (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:])
-    }
+    var host: String { computer?.host ?? "" }
 
-    /// A computer's pairing code (what Settings > Remote > Pair a phone shows): `https://<name>:<port>/#ticket=…`.
-    /// Only https, and only the fragment carries the ticket (never a request line), as the phone app expects.
-    func paired(with link: URL) -> Bool {
-        // host names are case-blind, and WebKit reports them in lower case: keep it that way, so the shell's
-        // test (`isComputer`) matches an address typed or copied as MyPC.tailnet.ts.net
-        guard link.scheme == "https", let host = link.host?.lowercased(), !host.isEmpty else { return false }
-        var c = URLComponents(); c.scheme = "https"; c.host = host; c.port = link.port; c.path = "/"
-        guard let home = c.url else { return false }
-        Shared.computer = home
-        computer = home
-        pending = link
-        return true
-    }
+    /// Whether a page or an address is the paired computer's k-hole: scheme, host and port.
+    func isComputer(_ origin: Origin?) -> Bool { origin != nil && origin == Origin(computer) }
 
-    /// Whether a host WebKit reports is the paired computer's (host names compare case-blind).
-    func isComputer(host: String?) -> Bool {
-        guard let host, let mine = computer?.host, !mine.isEmpty else { return false }
-        return host.lowercased() == mine.lowercased()
+    /// Pairs with a computer once its k-hole answers there; what is paired now stays if it doesn't.
+    func connect(_ link: PairingLink, trouble: (URL) async -> Trouble? = { await Reach.trouble(at: $0) }) async -> Trouble? {
+        if let why = await trouble(link.home) { return why }
+        if link.home != computer { clearReadings() }
+        Shared.computer = link.home
+        computer = link.home
+        pairing = false
+        pending = link.start
+        return nil
     }
 
     func forget() {
         Shared.computer = nil
         computer = nil
-        // the last computer's readings go too: a widget never shows a computer this phone isn't paired with
+        trouble = nil
+        clearReadings()
+    }
+
+    /// A widget never shows a computer this phone isn't paired with.
+    private func clearReadings() {
         Readings.clear()
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func tryAgain() { pending = wanted ?? computer }
+
+    /// k-beam asks for the share just made.
+    func takeShare() -> String? {
+        shareTaken = true
+        return share
+    }
+
+    func shareDone(_ id: String) { if share == id { share = nil } }
+
+    /// The page for a share has loaded: k-beam asks within moments, or this phone can't use it there.
+    func shareOpened(wait: Duration = .seconds(20)) async {
+        guard let id = share, !shareTaken else { return }
+        try? await Task.sleep(for: wait)
+        guard share == id, !shareTaken, trouble == nil else { return }
+        notice = String(localized: "k-beam didn't take what you shared. check that this phone is still paired and that k-hole on the computer is up to date, then open k-beam.")
     }
 
     /// khole://share?id=<folder> (the Share Sheet left files for k-beam), khole://kchain (set up a board), khole://open?path=/agents/
     func open(_ url: URL) {
         guard url.scheme == "khole" else { return }
+        func value(_ name: String) -> String? {
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+        }
         switch url.host {
         case "share":
-            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
-            // only a share's own id (a UUID) is taken; its folder is looked up when k-beam is ready
-            if let base = computer, let id, UUID(uuidString: id) != nil {
-                pendingShare = id
-                pending = base.appendingPathComponent("beam/").appending(queryItems: [URLQueryItem(name: "native-share", value: "1")])
-            }
+            // only a share's own id (a UUID) is taken; its folder is looked up when k-beam asks
+            guard let base = computer, let id = value("id").flatMap(UUID.init(uuidString:))?.uuidString else { return }
+            share = id
+            shareTaken = false
+            pending = base.appendingPathComponent("beam/").appending(queryItems: [URLQueryItem(name: "native-share", value: "1")])
         case "kchain": settingUpBoard = true
         case "open":
-            let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value ?? "/"
+            let path = value("path") ?? "/"
             if let base = computer, path.hasPrefix("/"), !path.hasPrefix("//") { pending = URL(string: path, relativeTo: base)?.absoluteURL }
         default: break
         }
@@ -100,12 +115,15 @@ struct RootView: View {
     var body: some View {
         Group {
             if model.computer != nil {
-                ShellView()
+                ShellView().fullScreenCover(isPresented: $model.pairing) { ConnectView().background(Color.black.ignoresSafeArea()) }
             } else {
                 ConnectView()
             }
         }
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $model.settingUpBoard) { KChainSetupView() }
+        .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+            Button("close", role: .cancel) {}
+        }
     }
 }

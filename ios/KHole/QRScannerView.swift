@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-/// The camera, reading one QR code (the computer's pairing code, or a k-chain's setup code) and handing back its text.
+/// The camera, reading one QR code (the computer's pairing code) and handing back its text.
 struct QRScannerView: UIViewControllerRepresentable {
     var found: (String) -> Void
 

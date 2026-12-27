@@ -21,7 +21,7 @@ settings:
 packages:
   ESPProvision:
     url: https://github.com/espressif/esp-idf-provisioning-ios
-    exactVersion: "3.2.0"                # pinned: it carries the Wi-Fi password and the companion PIN; bump by hand
+    exactVersion: "3.2.0"                # pinned: it carries the Wi-Fi password; bump by hand
 targets:
   KHole:
     type: application
@@ -47,7 +47,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # an iPad runs it beside other apps only when every orientation is there
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSCameraUsageDescription: "to scan the pairing code your computer shows, and the code a k-chain shows"
+        NSCameraUsageDescription: "to scan the pairing code your computer shows"
         NSBluetoothAlwaysUsageDescription: "to set up a k-chain: it takes your wi-fi from this phone over bluetooth"
         NSPhotoLibraryAddUsageDescription: "to save pictures k-beam brings from your computer"   # holding a picture > save to photos
         CFBundleURLTypes:

@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// The first screen: pair with the computer by scanning the code Settings > Remote > Pair a phone shows. In the
-/// phone app's look: the k-hole mark on black, one sentence, one button; lowercase like every k-hole screen.
+/// Pairing with a computer, by scanning the code Settings > Remote > Pair a phone shows: the first screen, and the one
+/// over the shell when you pair another computer (the first one stays until the new one answers). In the phone app's look: the k-hole mark on black, one sentence, one button; lowercase like every k-hole screen.
 struct ConnectView: View {
     @EnvironmentObject var model: AppModel
     @State private var scanning = false
     @State private var typing = false
     @State private var address = ""
     @State private var problem = ""
+    @State private var checking = false
 
     var body: some View {
         VStack(spacing: 22) {
@@ -21,18 +22,22 @@ struct ConnectView: View {
                 Text(problem).font(.system(size: 14)).foregroundStyle(Ink.warn).multilineTextAlignment(.center).padding(.horizontal, 24)
             }
             Button { scanning = true } label: {
-                Label("scan the code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity, minHeight: 54)
+                Label(checking ? "looking for it…" : "scan the code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity, minHeight: 54)
             }
-            .buttonStyle(GlassButton(primary: true))
+            .buttonStyle(GlassButton(primary: true)).disabled(checking)
             Button("type its address instead") { typing = true }
-                .font(.system(size: 15)).foregroundStyle(Ink.muted).frame(minHeight: 44)
+                .font(.system(size: 15)).foregroundStyle(Ink.muted).frame(minHeight: 44).disabled(checking)
+            if model.computer != nil {
+                Button("back to \(model.host)") { model.pairing = false }
+                    .font(.system(size: 15)).foregroundStyle(Ink.muted).frame(minHeight: 44)
+            }
         }
         .padding(.horizontal, 20).padding(.bottom, 12)
         .foregroundStyle(Ink.text)
         .sheet(isPresented: $scanning) {
             QRScannerView { text in
                 scanning = false
-                if let url = URL(string: text), model.paired(with: url) { problem = "" }
+                if let link = PairingLink(scanned: text) { connect(link) }
                 else { problem = String(localized: "that isn't a k-hole pairing code. pair a phone on the computer and scan the code it shows.") }
             }
             .ignoresSafeArea()
@@ -41,12 +46,21 @@ struct ConnectView: View {
             TextField("https://computer.tailnet.ts.net:8443", text: $address)
                 .textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
             Button("connect") {
-                if let url = URL(string: address.trimmingCharacters(in: .whitespaces)), model.paired(with: url) { problem = "" }
+                if let link = PairingLink(typed: address) { connect(link) }
                 else { problem = String(localized: "the address starts with https:// and names your computer.") }
             }
             Button("cancel", role: .cancel) {}
         } message: {
             Text("then pair with the pin it shows, as in the phone app.")
+        }
+    }
+
+    private func connect(_ link: PairingLink) {
+        problem = ""
+        checking = true
+        Task {
+            problem = await model.connect(link)?.words(link.home.host ?? "") ?? ""
+            checking = false
         }
     }
 }

@@ -1,21 +1,18 @@
 import SwiftUI
+import CoreBluetooth
 import ESPProvision
 
-/// Setting up a k-chain (the companion board): it takes your Wi-Fi from this phone over Bluetooth on first boot
-/// (k-chain-os `k-moon/main/link/link.c`: Espressif's Wi-Fi provisioning, scheme BLE), then pairs with this computer.
+/// Setting up a k-chain (the companion board): this phone gives it your Wi-Fi over Bluetooth. The contract is
+/// ka2ny/k-chain-os `k-moon/docs/phone-setup.md` (Espressif's Wi-Fi provisioning over BLE, Security 1):
 ///
-/// 1. The board's screen shows a setup code: a QR in Espressif's format ({"ver":"v1","name":"k-chain-…","pop":…,
-///    "transport":"ble","security":"2","username":"wifiprov"}) or the same code in words. Its proof of possession opens
-///    a Security 2 session (SRP6a, then AES-GCM), so nothing nearby can read what follows or pose as the board.
-/// 2. The phone asks the computer for what a board needs (GET /app/companion/setup: the home-network addresses and
-///    port boards reach, the companion PIN, the certificate's code) and hands it over on the board's `khole-pair`
-///    endpoint: the board pairs itself and pins the certificate whose code matches.
-/// 3. The board lists the networks it can hear; you pick yours and type its password once; the board joins.
+/// 1. On its setup screen the board is a Bluetooth device named k-chain-XXXX and shows a six-digit code. The code is the
+///    proof of possession: without it no session opens, so nothing nearby can pose as you.
+/// 2. The board lists the networks it hears; you pick yours and type its password once; the board joins and leaves setup.
+/// 3. Pairing with the computer stays on the board (its settings, k-hole, pair): the app never handles that PIN.
 struct KChainSetupView: View {
-    @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @StateObject private var setup = KChainSetup()
-    @State private var scanning = false
+    @State private var code = ""
     @State private var password = ""
 
     var body: some View {
@@ -25,12 +22,10 @@ struct KChainSetupView: View {
                 content.padding(.horizontal, 20)
             }
             .navigationTitle("k-chain").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("close") { setup.stop(); dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("close") { dismiss() } } }
         }
         .foregroundStyle(Ink.text)
-        .sheet(isPresented: $scanning) {
-            QRScannerView { text in scanning = false; setup.start(code: text, model: model) }.ignoresSafeArea()
-        }
+        .onDisappear { setup.stop() }
     }
 
     @ViewBuilder private var content: some View {
@@ -40,33 +35,52 @@ struct KChainSetupView: View {
                 Spacer()
                 Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 54, weight: .light)).foregroundStyle(Ink.accent)
                 Text("set up a k-chain").font(.system(size: 28)).kerning(-0.6)
-                Text("turn it on. on first start its screen shows a setup code: scan it, and this phone gives it your wi-fi and pairs it with your computer.")
+                Text("turn it on and keep it close. on first start its screen shows a six-digit code; later, setup is in its settings, wi-fi. this phone gives it your wi-fi.")
                     .font(.system(size: 16)).foregroundStyle(Ink.muted).multilineTextAlignment(.center)
                 Spacer()
-                Button { scanning = true } label: { Label("scan its code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity, minHeight: 54) }
+                Button { setup.search() } label: { Text("find it").frame(maxWidth: .infinity, minHeight: 54) }
                     .buttonStyle(GlassButton(primary: true))
             }
         case .working(let words):
             VStack(spacing: 18) { Spacer(); ProgressView().tint(Ink.accent).scaleEffect(1.3); Text(words).foregroundStyle(Ink.muted); Spacer() }
-        case .networks(let list):
+        case .boards(let names):
+            VStack(alignment: .leading, spacing: 10) {
+                Text("which one?").font(.system(size: 22)).padding(.top, 12)
+                Text("more than one k-chain is in setup nearby. its name is on its screen.").font(.system(size: 14)).foregroundStyle(Ink.muted)
+                ScrollView { VStack(spacing: 0) { ForEach(names, id: \.self) { name in row { setup.step = .code(name) } label: { Text(name) } } } }
+            }
+        case .code(let name, let problem):
+            VStack(alignment: .leading, spacing: 16) {
+                Text(name).font(.system(size: 22)).padding(.top, 12)
+                note(problem)
+                TextField("000000", text: $code)
+                    .keyboardType(.numberPad).font(.system(size: 28).monospacedDigit()).padding(14)
+                    .background(Ink.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel(Text("the code on its screen"))
+                Text("type the six-digit code its screen shows.").font(.system(size: 13)).foregroundStyle(Ink.muted)
+                Spacer()
+                Button { setup.open(name, code: code); code = "" } label: { Text("connect").frame(maxWidth: .infinity, minHeight: 54) }
+                    .buttonStyle(GlassButton(primary: true)).disabled(code.wholeMatch(of: #/[0-9]{6}/#) == nil)
+            }
+        case .networks(let problem):
             VStack(alignment: .leading, spacing: 10) {
                 Text("its wi-fi").font(.system(size: 22)).padding(.top, 12)
+                note(problem)
                 Text("the networks the k-chain hears. pick your home network.").font(.system(size: 14)).foregroundStyle(Ink.muted)
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(list, id: \.ssid) { net in
-                            Button { setup.pick(net.ssid) } label: {
-                                HStack {
-                                    Image(systemName: net.bars).foregroundStyle(Ink.accent).frame(width: 28)
-                                    Text(net.ssid).font(.system(size: 17))
-                                    Spacer()
-                                    if net.locked { Image(systemName: "lock.fill").font(.system(size: 13)).foregroundStyle(Ink.muted) }
-                                }.frame(minHeight: 54)
+                        ForEach(setup.networks, id: \.ssid) { net in
+                            row { setup.pick(net) } label: {
+                                Image(systemName: net.bars).foregroundStyle(Ink.accent).frame(width: 28)
+                                Text(net.ssid)
+                                Spacer()
+                                if net.locked { Image(systemName: "lock.fill").font(.system(size: 13)).foregroundStyle(Ink.muted) }
                             }
-                            Divider().overlay(.white.opacity(0.1))
                         }
                     }
                 }
+                Button("listen again") { setup.listen() }
+                    .font(.system(size: 15)).foregroundStyle(Ink.muted).frame(maxWidth: .infinity, minHeight: 44)
             }
         case .password(let ssid):
             VStack(alignment: .leading, spacing: 16) {
@@ -76,15 +90,17 @@ struct KChainSetupView: View {
                     .background(Ink.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 Text("it goes to the k-chain over the secure link only; this phone keeps no copy.").font(.system(size: 13)).foregroundStyle(Ink.muted)
                 Spacer()
-                Button { setup.join(ssid: ssid, password: password); password = "" } label: { Text("join").frame(maxWidth: .infinity, minHeight: 54) }
+                Button { setup.join(ssid, password: password); password = "" } label: { Text("join").frame(maxWidth: .infinity, minHeight: 54) }
                     .buttonStyle(GlassButton(primary: true)).disabled(password.isEmpty)
+                Button("pick another") { password = ""; setup.step = .networks() }
+                    .font(.system(size: 15)).foregroundStyle(Ink.muted).frame(maxWidth: .infinity, minHeight: 44)
             }
         case .done(let name):
             VStack(spacing: 18) {
                 Spacer()
                 Image(systemName: "checkmark.circle").font(.system(size: 56, weight: .light)).foregroundStyle(Ink.accent)
                 Text("\(name) is on your wi-fi").font(.system(size: 24)).multilineTextAlignment(.center)
-                Text("it pairs with your computer by itself now. its screen shows the computer's words: they match the ones in settings, remote, k-chain.")
+                Text("now pair it with your computer: on the k-chain open settings, k-hole, pair, and type the pin your computer shows in settings, remote, k-chain.")
                     .font(.system(size: 15)).foregroundStyle(Ink.muted).multilineTextAlignment(.center)
                 Spacer()
                 Button { dismiss() } label: { Text("done").frame(maxWidth: .infinity, minHeight: 54) }.buttonStyle(GlassButton(primary: true))
@@ -95,9 +111,22 @@ struct KChainSetupView: View {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 48, weight: .light)).foregroundStyle(Ink.warn)
                 Text(words).font(.system(size: 17)).multilineTextAlignment(.center)
                 Spacer()
-                Button { setup.stop(); setup.step = .intro } label: { Text("try again").frame(maxWidth: .infinity, minHeight: 54) }.buttonStyle(GlassButton())
+                Button { setup.search() } label: { Text("try again").frame(maxWidth: .infinity, minHeight: 54) }.buttonStyle(GlassButton())
             }
         }
+    }
+
+    /// One line of a list, with the hairline under it.
+    private func row(action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            Button(action: action) { HStack(content: label).font(.system(size: 17)).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading) }
+            Divider().overlay(.white.opacity(0.1))
+        }
+    }
+
+    /// What went wrong with the last try, over the screen that offers the next one.
+    @ViewBuilder private func note(_ problem: String?) -> some View {
+        if let problem { Text(problem).font(.system(size: 14)).foregroundStyle(Ink.warn) }
     }
 }
 
@@ -107,127 +136,169 @@ struct Network: Equatable {
     let locked: Bool
     /// Whether it will do: below -72 dBm a board loses it now and then.
     var bars: String { rssi > -72 ? "wifi" : "wifi.exclamationmark" }
+
+    /// Each network once, the strongest first; a hidden one has no name to pick.
+    static func shown(_ heard: [Network]) -> [Network] {
+        var seen = Set<String>()
+        return heard.sorted { $0.rssi > $1.rssi }.filter { !$0.ssid.isEmpty && seen.insert($0.ssid).inserted }
+    }
 }
 
 @MainActor
 final class KChainSetup: NSObject, ObservableObject, ESPDeviceConnectionDelegate {
-    enum Step: Equatable { case intro, working(String), networks([Network]), password(String), done(String), failed(String) }
+    enum Step: Equatable {
+        case intro, working(String), boards([String]), code(String, problem: String? = nil), networks(problem: String? = nil),
+             password(String), done(String), failed(String)
+    }
     @Published var step: Step = .intro
+    private(set) var networks: [Network] = []
     private var device: ESPDevice?
-    private var pop = "", username = "wifiprov"
-    /// Set once the board took the network or setup was closed: the link ending after that is expected (the app
-    /// disconnects, and the board leaves setup about a second after success), not a failure.
-    private var finished = false
+    private var code = ""
+    /// The step being waited for: an answer to an earlier one (ESPProvision may call back twice, or late) is nobody's.
+    private var waiting = 0
 
-    /// The board's setup code: Espressif's QR JSON. Only a BLE board named k-chain-…, Security 2.
-    func start(code: String, model: AppModel) {
-        guard let data = code.data(using: .utf8),
-              let q = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let name = q["name"] as? String, name.lowercased().hasPrefix("k-chain"),
-              let pop = q["pop"] as? String, !pop.isEmpty,
-              (q["transport"] as? String ?? "ble") == "ble" else {
-            step = .failed(String(localized: "that isn't a k-chain's setup code. it shows on the board's screen on first start."))
-            return
-        }
-        guard model.computer != nil else {
-            step = .failed(String(localized: "pair k-hole with your computer first, then set up the k-chain."))
-            return
-        }
-        self.pop = pop
-        self.finished = false
-        self.username = q["username"] as? String ?? "wifiprov"
-        step = .working(String(localized: "asking your computer for the pairing details…"))
+    /// The board forgets the network that didn't work and listens for another: a WiFiCtrlPayload with TypeCmdCtrlReset
+    /// on ESP-IDF's prov-ctrl endpoint.
+    static let reset = Data([0x08, 0x01, 0x5A, 0x00])
+
+    /// Waits for one answer, and says `late` when none comes.
+    private func wait(_ words: String, seconds: Double, late: String) -> Int {
+        waiting += 1
+        let mine = waiting
+        step = .working(words)
         Task {
-            // what the board needs from the computer, before any radio: no point in a session the computer can't finish
-            let answer: AppModel.PageAnswer
-            do { answer = try await model.ask("/app/companion/setup") } catch {
-                step = .failed(String(localized: "the computer didn't answer. open k-hole, wait until home shows, and try again.")); return
+            try? await Task.sleep(for: .seconds(seconds))
+            if mine == waiting, case .working = step { fail(late) }
+        }
+        return mine
+    }
+
+    private func fail(_ words: String) { stop(); step = .failed(words) }
+
+    private var dropped: String { String(localized: "the link to the k-chain dropped. try again close to it.") }
+    private var nobody: String { String(localized: "no k-chain nearby. check that bluetooth is on, and that the k-chain is close and on its setup screen.") }
+
+    func search() {
+        stop()
+        guard CBManager.authorization != .denied else {
+            return fail(String(localized: "k-hole may not use bluetooth. allow it in the phone's settings, then try again."))
+        }
+        let mine = wait(String(localized: "looking for a k-chain…"), seconds: 30, late: nobody)
+        ESPProvisionManager.shared.searchESPDevices(devicePrefix: "k-chain-", transport: .ble, security: .secure) { [weak self] found, _ in
+            Task { @MainActor in
+                guard let self, mine == self.waiting else { return }
+                self.found((found ?? []).map(\.name))
             }
-            guard answer.status == 200 else {
-                step = .failed((answer.json["error"] as? String)?.lowercased(with: .current) ?? String(localized: "the computer said no.")); return
-            }
-            step = .working(String(localized: "finding \(name)…"))
-            ESPProvisionManager.shared.createESPDevice(deviceName: name, transport: .ble, security: .secure2,
-                                                       proofOfPossession: pop, username: self.username) { [weak self] dev, _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    guard let dev else { self.step = .failed(String(localized: "no k-chain called \(name) nearby. keep it close and on its setup screen.")); return }
-                    self.device = dev
-                    self.step = .working(String(localized: "opening a secure link…"))
-                    dev.connect(delegate: self) { status in
-                        Task { @MainActor in
-                            switch status {
-                            case .connected: self.handOver(answer.json)
-                            case .failedToConnect: self.step = .failed(String(localized: "the k-chain didn't take the code. check it shows the same code and try again."))
-                            default: self.linkEnded()
-                            }
-                        }
-                    }
+        }
+    }
+
+    func found(_ names: [String]) {
+        waiting += 1
+        let names = Set(names).sorted()
+        switch names.count {
+        case 0: fail(nobody)
+        case 1: step = .code(names[0])
+        default: step = .boards(names)
+        }
+    }
+
+    /// Opens the secure link with the code on the board's screen. Every try takes a device of its own: ESPProvision
+    /// keeps a failed session on the one it was tried with.
+    func open(_ name: String, code: String) {
+        stop()
+        self.code = code
+        let mine = wait(String(localized: "opening a secure link…"), seconds: 40, late: dropped)
+        ESPProvisionManager.shared.createESPDevice(deviceName: name, transport: .ble, security: .secure, proofOfPossession: code) { [weak self] device, _ in
+            Task { @MainActor in
+                guard let self, mine == self.waiting else { return }
+                guard let device else { return self.fail(self.nobody) }
+                self.device = device
+                device.connect(delegate: self) { status in
+                    Task { @MainActor in self.linked(status, device: device, name: name, attempt: mine) }
                 }
             }
         }
     }
 
-    /// The computer's details for the board, on its own endpoint, then the networks it hears.
-    private func handOver(_ details: [String: Any]) {
-        guard let device, let data = try? JSONSerialization.data(withJSONObject: details) else {
-            step = .failed(String(localized: "the computer's answer couldn't be passed on. try again.")); return
+    /// ESPProvision keeps this handler and calls it again whenever the Bluetooth link ends.
+    private func linked(_ status: ESPSessionStatus, device: ESPDevice, name: String, attempt: Int) {
+        guard self.device === device else { return }          // given up, or done: the link ending is expected
+        switch status {
+        case .connected: if attempt == waiting { listen() }
+        case .failedToConnect(.bleFailedToConnect): fail(dropped)
+        case .failedToConnect:
+            stop()
+            step = .code(name, problem: String(localized: "the k-chain didn't take that code. check its screen: after a few wrong ones it shows a new one."))
+        default: fail(dropped)
         }
-        step = .working(String(localized: "giving it your computer…"))
-        device.sendData(path: "khole-pair", data: data) { [weak self] _, error in
+    }
+
+    func listen() {
+        guard let device else { return fail(dropped) }
+        let mine = wait(String(localized: "listening for wi-fi…"), seconds: 40, late: dropped)
+        device.scanWifiList { [weak self] list, _ in
             Task { @MainActor in
-                guard let self else { return }
-                if error != nil { self.step = .failed(String(localized: "this k-chain's software can't take a computer yet. update it over usb first.")); return }
-                self.listNetworks()
+                guard let self, mine == self.waiting else { return }
+                self.waiting += 1
+                self.networks = Network.shown((list ?? []).map { Network(ssid: $0.ssid, rssi: Int($0.rssi), locked: $0.auth != .open) })
+                self.step = .networks(problem: self.networks.isEmpty ? String(localized: "the k-chain hears no wi-fi. bring it closer to your router.") : nil)
             }
         }
     }
 
-    private func listNetworks() {
-        step = .working(String(localized: "listening for wi-fi…"))
-        device?.scanWifiList { [weak self] list, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                var seen = Set<String>()
-                let nets = (list ?? []).filter { !$0.ssid.isEmpty && seen.insert($0.ssid).inserted }
-                    .sorted { $0.rssi > $1.rssi }
-                    .map { Network(ssid: $0.ssid, rssi: Int($0.rssi), locked: $0.auth != .open) }
-                self.step = nets.isEmpty ? .failed(String(localized: "the k-chain hears no wi-fi. bring it closer to your router.")) : .networks(nets)
-            }
-        }
+    func pick(_ network: Network) {
+        if network.locked { step = .password(network.ssid) } else { join(network.ssid, password: "") }
     }
 
-    func pick(_ ssid: String) { step = .password(ssid) }
-
-    func join(ssid: String, password: String) {
-        guard let device else { return }
-        step = .working(String(localized: "joining \(ssid)…"))
+    func join(_ ssid: String, password: String) {
+        guard let device else { return fail(dropped) }
+        let mine = wait(String(localized: "joining \(ssid)…"), seconds: 90, late: dropped)
         device.provision(ssid: ssid, passPhrase: password) { [weak self] status in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, mine == self.waiting else { return }
                 switch status {
-                case .success: self.finished = true; self.step = .done(device.name); device.disconnect()
-                case .configApplied: self.step = .working(String(localized: "it is joining \(ssid)…"))
-                case .failure: self.step = .failed(String(localized: "it couldn't join \(ssid). check the password and try again."))
+                case .configApplied: break
+                case .success:
+                    self.stop()
+                    self.step = .done(device.name)
+                case .failure(let error): self.refused(ssid, by: error, device: device)
                 }
             }
         }
     }
 
-    func stop() { finished = true; device?.disconnect(); device = nil }
-
-    /// ESPProvision keeps the connect handler and calls it again whenever the Bluetooth link ends.
-    func linkEnded() {
-        if finished { return }
-        if case .done = step { return }
-        step = .failed(String(localized: "the link to the k-chain dropped. try again close to it."))
+    /// The network didn't work: the board has to forget it before it takes another.
+    private func refused(_ ssid: String, by error: ESPProvisionError, device: ESPDevice) {
+        let mine = wait(String(localized: "listening for wi-fi…"), seconds: 20, late: dropped)
+        device.sendData(path: "prov-ctrl", data: Self.reset) { [weak self] _, failure in
+            Task { @MainActor in
+                guard let self, mine == self.waiting else { return }
+                guard failure == nil else { return self.fail(self.dropped) }
+                self.waiting += 1
+                self.step = .networks(problem: Self.why(error, ssid))
+            }
+        }
     }
 
-    // ESPDeviceConnectionDelegate: the code from the board's screen, and the Security 2 user
+    static func why(_ error: ESPProvisionError, _ ssid: String) -> String {
+        switch error {
+        case .wifiStatusAuthenticationError: return String(localized: "\(ssid) didn't take that password. pick it again and type the password once more.")
+        case .wifiStatusNetworkNotFound: return String(localized: "the k-chain can't find \(ssid) any more. bring it closer to your router, or pick another.")
+        default: return String(localized: "it couldn't join \(ssid). try again, or pick another.")
+        }
+    }
+
+    func stop() {
+        waiting += 1
+        code = ""
+        let ended = device
+        device = nil
+        ended?.disconnect()
+    }
+
+    // ESPDeviceConnectionDelegate: the code from the board's screen; Security 1 has no user
     nonisolated func getProofOfPossesion(forDevice: ESPDevice, completionHandler: @escaping (String) -> Void) {
-        Task { @MainActor in completionHandler(self.pop) }
+        Task { @MainActor in completionHandler(self.code) }
     }
-    nonisolated func getUsername(forDevice: ESPDevice, completionHandler: @escaping (String?) -> Void) {
-        Task { @MainActor in completionHandler(self.username) }
-    }
+    nonisolated func getUsername(forDevice: ESPDevice, completionHandler: @escaping (String?) -> Void) { completionHandler(nil) }
 }
