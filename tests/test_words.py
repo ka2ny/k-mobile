@@ -8,7 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TABLES = ROOT / "ios/Shared/Localization"
 LANGUAGES = {"en", "de", "es", "fr", "it", "pt-BR", "tr"}        # k-hole's own (k-flow-os scripts/i18n.py)
 # SwiftUI looks these literals up by itself; String(localized:) does it for the rest
-SHOWN = re.compile(r'(?:\b(?:Text|Button|Label|SecureField|alert|navigationTitle|configurationDisplayName|description)\('
+SHOWN = re.compile(r'(?:\b(?:Text|Button|Label|SecureField|TextField|alert|navigationTitle|configurationDisplayName|description)\('
                    r'|String\(localized: |\? |: )"((?:[^"\\]|\\\((?:[^()]|\([^()]*\))*\)|\\.)*)"')
 NOT_WORDS = re.compile(r"^(%@|%lld|%%|[^a-z])*$|^%\S+ [gt]b$")        # values, symbols, sizes
 NAMES = {"k-hole", "k-chain"}
@@ -22,10 +22,10 @@ def shown():
             continue
         for line in f.read_text().splitlines():
             line = line.split(" // ")[0]
-            if line.lstrip().startswith("//") or not re.search(r"Text\(|Button|Label\(|SecureField|alert\(|localized:|displayName|DisplayName|\.description\(", line):
+            if line.lstrip().startswith("//") or not re.search(r"Text\(|Button|Label\(|SecureField|TextField|alert\(|localized:|displayName|DisplayName|\.description\(", line):
                 continue
             for s in SHOWN.findall(line):
-                key = re.sub(r"\\\((?:r\.needs|b\.level|Int\([^()]*\([^()]*\)\)|Int\([^()]*\))\)", "%lld", s.replace("%", "%%") if "\\(" in s else s)
+                key = re.sub(r"\\\((?:needs|b\.level|Int\([^()]*\([^()]*\)\)|Int\([^()]*\))\)", "%lld", s.replace("%", "%%") if "\\(" in s else s)
                 key = re.sub(r"\\\((?:[^()]|\([^()]*\))*\)", "%@", key)
                 found.add(key)
     return {k for k in found if not NOT_WORDS.match(k) and k not in NAMES and " " in k or k in WORDS}
