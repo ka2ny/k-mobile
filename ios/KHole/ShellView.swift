@@ -87,10 +87,11 @@ struct WebShell: UIViewRepresentable {
     final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         let model: AppModel
         let asks: Asks
+        let downloads: Downloads
         /// When the widgets last read the readings: they are reloaded on a change, and at least this often while
         /// Home sends readings, so their "how long ago" follows the newest reading.
         private var widgetsRead = Date.distantPast
-        init(model: AppModel) { self.model = model; asks = Asks(model: model) }
+        init(model: AppModel) { self.model = model; asks = Asks(model: model); downloads = Downloads(model: model) }
 
         /// What the page sees: the app's features, so the phone app shows Set up a k-chain and the like only here.
         /// `post` tells the app something, `ask` also gets an answer (docs/PWA-HOOKS.md has the messages).
@@ -153,6 +154,7 @@ struct WebShell: UIViewRepresentable {
         // (the async forms: the closure ones are only called while their attributes match the SDK's to the letter)
         func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url else { return .cancel }
+            if action.shouldPerformDownload { return model.isComputer(Origin(url)) || url.scheme == "blob" ? .download : .cancel }
             let whole = action.targetFrame?.isMainFrame ?? true
             if model.isComputer(Origin(url)) {
                 if whole { model.wanted = url }
@@ -163,6 +165,7 @@ struct WebShell: UIViewRepresentable {
             openOutside(url)
             return .cancel
         }
+        func webView(_ web: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { downloads.began(download) }
         // window.open (k-beam's links): the same rule
         func webView(_ web: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url {

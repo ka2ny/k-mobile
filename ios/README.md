@@ -14,6 +14,8 @@ web page can't do on an iPhone:
   the readings the phone app's Home already took: a widget never asks the computer.
 - **The Share Sheet's k-beam**: anything shared from another app goes to the computer through k-beam, in parts, so a long
   video fits. It leaves the phone's inbox only when the computer has it.
+- **Big files from k-beam**: what is too big for the page to hold (over 64 MB) is written to disk as it comes, then offered
+  in the system's sheet (`Downloads.swift`). It needs k-hole open while it downloads.
 
 ## Build
 

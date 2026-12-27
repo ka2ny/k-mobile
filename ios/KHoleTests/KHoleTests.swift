@@ -153,10 +153,35 @@ final class ShellTests: XCTestCase {
         let bridge = WebShell.Bridge(model: AppModel())
         for name in ["webView:decidePolicyForNavigationAction:decisionHandler:", "webView:decidePolicyForNavigationResponse:decisionHandler:",
                      "webView:didFailProvisionalNavigation:withError:", "webView:didFailNavigation:withError:", "webView:didCommitNavigation:",
-                     "webView:didFinishNavigation:", "webViewWebContentProcessDidTerminate:",
+                     "webView:didFinishNavigation:", "webView:navigationAction:didBecomeDownload:", "webViewWebContentProcessDidTerminate:",
                      "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
                      "webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:"] {
             XCTAssertTrue(bridge.responds(to: NSSelectorFromString(name)), name)
+        }
+        for name in ["download:decideDestinationUsingResponse:suggestedFilename:completionHandler:", "downloadDidFinish:", "download:didFailWithError:resumeData:"] {
+            XCTAssertTrue(bridge.downloads.responds(to: NSSelectorFromString(name)), name)
+        }
+    }
+}
+
+@MainActor
+final class DownloadsTests: XCTestCase {
+    func testFilesOfOneNameKeepApartAndStayInTheirFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let downloads = Downloads(model: AppModel(), folder: folder)
+        let one = try XCTUnwrap(downloads.place(for: "film.mp4")), two = try XCTUnwrap(downloads.place(for: "film.mp4"))
+        XCTAssertNotEqual(one, two)
+        for name in ["../../film.mp4", "/film.mp4"] { XCTAssertEqual(downloads.place(for: name)?.lastPathComponent, "film.mp4") }
+        for name in ["..", "", "/"] { XCTAssertEqual(downloads.place(for: name)?.lastPathComponent, "file") }
+        try Data([1]).write(to: one)
+        _ = Downloads(model: AppModel(), folder: folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "a new start clears what was left")
+    }
+
+    func testTheComputersErrorIsNotTheFile() throws {
+        let url = try XCTUnwrap(URL(string: "https://box.example/share/file"))
+        for (status, good) in [(200, true), (206, true), (404, false), (502, false)] {
+            XCTAssertEqual(Downloads.accepts(try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))), good)
         }
     }
 }
